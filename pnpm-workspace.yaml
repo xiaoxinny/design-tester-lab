@@ -3,3 +3,4 @@ allowBuilds:
   unrs-resolver: true
 overrides:
   esbuild@<0.25.0: 0.28.2
+  glob@>=9.0.0 <=14.0.1: 14.0.2
