@@ -1,3 +1,11 @@
+---
+title: Security advisories
+status: active
+updated: 2026-12-21
+topic: design-tester-lab
+tags: [security, reference]
+---
+
 # Security advisories
 
 > Status of open Dependabot alerts and the project's remediation posture. Counts reflect the Dependabot UI snapshot as of the latest push to `pnpm-lock.yaml`.

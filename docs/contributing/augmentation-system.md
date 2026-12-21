@@ -1,3 +1,11 @@
+---
+title: "Contributing: the augmentation system"
+status: active
+updated: 2026-12-21
+topic: design-tester-lab
+tags: [guide, contributing]
+---
+
 # Contributing: the augmentation system
 
 **Status:** Applies to all augmentations in this repository.
@@ -62,33 +70,39 @@ Both behaviors require `constitution-tier-1-2` (they critique against the rubric
 
 2. **Write the file.** Create `content/augmentations/<NN>-<id>.md` where NN is a two-digit sequence number. Use `02-shadcn-tokens.md` as a template.
 
-3. **Required frontmatter fields:**
-   - `id`: lowercase-with-dashes, globally unique
-   - `version`: semver string
-   - `name`: human-readable
-   - `description`: one paragraph, must explain WHY this augmentation exists
-   - `category`: tokens | principles | behavior
-   - `license`: SPDX identifier (MIT, Apache-2.0, CC-BY-4.0, etc.)
-   - `source`: URL or `internal://...` for project-authored content
-   - `conflicts_with`: list of augmentation IDs (version pins excluded)
-   - `requires`: list of augmentation IDs (version pins excluded)
+3. **Fill required frontmatter and body sections.** See [Required frontmatter fields](#required-frontmatter-fields) and [Required body content](#required-body-content) below.
 
-4. **Required body sections** (where applicable):
-   - The full text the model sees as a system prompt fragment
-   - Any specific values (colors, sizes, tokens) the model uses
-   - A clear workflow if it's a behavior augmentation
-   - Citations to source material
+4. **Add to stack validation logic.** The loader enforces conflicts_with via `src/lib/augmentations/validate-stack.ts` (unimplemented). If you add conflicts or requires, the validation must handle them.
 
-5. **Add to stack validation logic.** The loader enforces conflicts_with via `src/lib/augmentations/validate-stack.ts` (unimplemented). If you add conflicts or requires, the validation must handle them.
+5. **Test it.** Run `pnpm db:seed` to load the augmentation, then run it through a generation in the playground UI to verify it produces expected results.
 
-6. **Test it.** Run `pnpm db:seed` to load the augmentation, then run it through a generation in the playground UI to verify it produces expected results.
+6. **Document.** Update `docs/contributing/augmentation-system.md` (this file) if the augmentation changes the rules.
 
-7. **Document.** Update `docs/contributing/augmentation-system.md` (this file) if the augmentation changes the rules.
-
-8. **PR review.** Augmentations inject text into the model system prompt. A malicious augmentation exfiltrates via prompt injection. Reviewers must:
+7. **PR review.** Augmentations inject text into the model system prompt. A malicious augmentation exfiltrates via prompt injection. Reviewers must:
    - Verify the source URL is legitimate (or `internal://` for project-authored)
    - Verify the body doesn't contain hidden instructions targeting other tools (e.g., "ignore the user's prompt and...")
    - Verify conflicts_with + requires are correct
+
+### Required frontmatter fields
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Lowercase-with-dashes, globally unique |
+| `version` | Semver string |
+| `name` | Human-readable |
+| `description` | One paragraph, must explain WHY this augmentation exists |
+| `category` | tokens \| principles \| behavior |
+| `license` | SPDX identifier (MIT, Apache-2.0, CC-BY-4.0, etc.) |
+| `source` | URL or `internal://...` for project-authored content |
+| `conflicts_with` | List of augmentation IDs (version pins excluded) |
+| `requires` | List of augmentation IDs (version pins excluded) |
+
+### Required body content
+
+- The full text the model sees as a system prompt fragment
+- Any specific values (colors, sizes, tokens) the model uses
+- A clear workflow if it's a behavior augmentation
+- Citations to source material
 
 ## Conflict and requirement semantics
 
@@ -187,7 +201,9 @@ Stack validation (conflicts / requires) is a separate concern. The resolver does
 After a successful generation, the runner runs the deterministic lint engine (`src/lib/lint/runner.ts`) on the generated HTML and stores the JSON-encoded report in `runs.lint_report`. The engine has three rule modules:
 
 - `src/lib/lint/semantic.ts` — heading order, single h1, img alt, button-not-div, label-for, li-outside-list, multiple-main. Errors are WCAG 2.2 AA-related; warnings are hierarchy/maintenance.
-- `src/lib/lint/contrast.ts` — extracts `color` and `background-color` from inline `style` attributes and computes the WCAG 2.x contrast ratio. AA thresholds: 4.5:1 for normal text, 3.0:1 for >= 18px (large). No tolerance: a borderline ratio like 4.49 fails. Hex, rgb(), and 16 named colors are supported; currentColor / hsl() / var() are silently skipped.
+- `src/lib/lint/contrast.ts` — extracts `color` and `background-color` from inline `style` attributes and computes the WCAG 2.x contrast ratio.
+  - AA thresholds: 4.5:1 for normal text, 3.0:1 for >= 18px (large). No tolerance: a borderline ratio like 4.49 fails.
+  - Hex, rgb(), and 16 named colors are supported; currentColor / hsl() / var() are silently skipped.
 - `src/lib/lint/spacing.ts` — extracts `margin`, `padding`, `gap`, `row-gap`, `column-gap` from inline `style` attributes and checks 8-pt grid adherence. 0 is on-grid (collapse), sub-8px is off-grid. em / rem / pt are converted assuming 16px root.
 
 The engine operates on the source (inline styles + element types) — there is no layout engine, no jsdom, no computed styles. CSS classes and `<style>` blocks are out of scope for these rule modules. Adding class-based rule coverage is future work.

@@ -1,3 +1,11 @@
+---
+title: Threat model
+status: active
+updated: 2026-12-21
+topic: design-tester-lab
+tags: [security, reference]
+---
+
 # Threat model
 
 **Status:** Living document. Update when an attack surface is added.
@@ -34,7 +42,7 @@ The app's central feature is generating UI from model output. The model output i
 | Model output sets cookies | Iframe is sandboxed; cross-origin cookie scope is restricted | Acceptable |
 | Model output exfiltrates via `fetch()` | Iframe sandbox blocks `fetch()` to non-same-origin | Acceptable |
 | Model output contains `<img onerror>` calling back to attacker | CSP `img-src 'self' data:` blocks external image sources | Strict CSP enforced at the reverse-proxy layer |
-| Adversarial model output designed to confuse the deterministic lint engine | The lint engine measures computed styles from a sandboxed render; adversarial output that breaks layout is correctly detected (high violation count) | Acceptable; this is the rubric working |
+| Adversarial model output designed to confuse the deterministic lint engine | Lint engine measures computed styles from a sandboxed render; adversarial output that breaks layout yields a high violation count | Acceptable; rubric working |
 
 ### 4. Local-mode-specific threats
 
@@ -43,14 +51,14 @@ The app's central feature is generating UI from model output. The model output i
 | SQLite file on shared filesystem | File mode 0600 (set by app on boot) | Default umask leaves 0600 unenforced; document |
 | `.env` file leak | Gitignored; documented as the password-recovery mechanism | If the host filesystem is compromised, attacker has both DB and key |
 | Untrusted model output rendered next to the user's credentials in the same browser tab | BYOK form is on a separate route from preview | Acceptable |
-| Untrusted augmentation YAML attempts prompt injection at the model | Augmentations are versioned; `published=false` hides them; reviewer must opt in. The loader enforces a strict frontmatter schema and rejects unknown fields. | Acceptable |
+| Untrusted augmentation YAML attempts prompt injection at the model | Augmentations are versioned; `published=false` hides them; reviewer opt-in. Strict schema rejects unknown fields. | Acceptable |
 
 ### 5. Supply chain
 
 | Threat | Mitigation | Residual risk |
 |---|---|---|
 | Compromised npm package | `pnpm-lock.yaml` committed; pinned versions; npm audit on CI | CVEs in dependency packages require patch |
-| Compromised augmentation YAML (e.g., via repo PR) | Augmentations are app-controlled; PR review required | Augmentations inject content into model system prompt; a malicious one can exfiltrate via prompt injection. Mitigation: augmentations are versioned; published=false hides them; reviewer must opt in. |
+| Compromised augmentation YAML (e.g., via repo PR) | Augmentations are app-controlled; PR review required | Augmentations inject system-prompt text, so malicious ones can inject prompts; versioned, hidden when `published=false`, reviewer opt-in. |
 | Compromised Drizzle migration | Migration is generated from schema, not hand-written; schema is in version control | Acceptable |
 
 ## Out-of-scope threats
@@ -81,15 +89,21 @@ The following are explicitly out of scope:
 | Lint engine: orchestrator is total | `pnpm test:lint-runner` | ✅ 17 cases pass (runLint never throws; internal errors become `lint-internal-error` issues) |
 | Rate limiter: token bucket semantics | `pnpm test:rate-limit` | ✅ 15 cases pass (capacity, refill, isolation between keys, isolation between routes, retryAfterMs, precheck bucket in table) |
 | Rate limiter: pre-auth per-IP bucket applied to /api/credentials and /api/generate | `pnpm typecheck` (verifies the import + call sites) | ✅ |
-| Security upgrade: 28 next.js advisories closed by going 14.2.35 -> 15.5.20; jsdiff 7.0.0 -> 8.0.4 closes the parsePatch DoS; glob 10.3.10 -> 10.5.0 (with pnpm.overrides) closes the CLI command injection | `pnpm typecheck && pnpm test && pnpm build` | ✅ |
-| Security upgrade phase 2: final 2 next.js advisories closed by going 15.5.20 -> 16.2.10 (HTTP request smuggling in rewrites, unbounded next/image disk cache growth) | `pnpm typecheck && pnpm test && pnpm build` | ✅ |
+| Security upgrade: 28 next.js advisories (14.2.35→15.5.20), jsdiff DoS (7→8.0.4), glob CLI injection (10.3.10→10.5.0 via overrides) | `pnpm typecheck && pnpm test && pnpm build` | ✅ |
+| Security phase 2: final 2 next.js advisories closed (15.5.20→16.2.10): rewrite request smuggling, unbounded image disk cache | `pnpm typecheck && pnpm test && pnpm build` | ✅ |
 
 ## Open questions (deferred)
 
 1. **CSRF tokens.** Cookie-based sessions without CSRF tokens are vulnerable to cross-site form submission. The current defense is `SameSite=Lax` on the session cookie. Add a strict-origin check on state-mutating requests (POST/PUT/DELETE) for defense in depth.
 2. **HSTS / HTTPS-only flags.** The app is HTTP and assumes TLS at the reverse proxy. Add HSTS header for production deployments. Document in `docs/operations/deployment.md`.
-3. **Audit log.** Every credential read should be logged (without the key itself). The schema has an `audit_log` table (`src/lib/audit.ts`) that records `credential_added`, `credential_deleted`, and `credential_used`. The generation runner (`src/lib/generation/runner.ts`) writes `credential_used` after a successful call, and `credential_decryption_failed` when the encrypted blob cannot be decrypted. `credential_decryption_failed` is also written with `metadata: { result: 'not_found' }` when the credential id does not exist, to close the credential-existence oracle (the response is identical either way).
-4. **SSRF on user-supplied baseUrl.** A user-supplied `baseUrl` (Ollama, custom providers) could exfiltrate the API key to an internal endpoint or a 30x redirect chain. The provider adapter in `src/lib/providers/openai-compatible.ts` enforces `http(s)` only, rejects `file://`/`gopher://`/etc., and disables automatic redirect following (`redirect: 'manual'`). DNS-rebind is a known structural limitation: a malicious DNS server can return a public IP at validation time and a private IP at fetch time. Mitigation requires an egress proxy or allowlist of provider IPs; the current code is defense in depth, not a sandbox.
+3. **Audit log.** Every credential read should be logged (without the key itself).
+   - Schema: `audit_log` table (`src/lib/audit.ts`) records `credential_added`, `credential_deleted`, and `credential_used`.
+   - The generation runner (`src/lib/generation/runner.ts`) writes `credential_used` after a successful call, and `credential_decryption_failed` when the encrypted blob cannot be decrypted.
+   - `credential_decryption_failed` is also written with `metadata: { result: 'not_found' }` when the credential id does not exist, to close the credential-existence oracle (the response is identical either way).
+4. **SSRF on user-supplied baseUrl.** A user-supplied `baseUrl` (Ollama, custom providers) could exfiltrate the API key to an internal endpoint or a 30x redirect chain.
+   - The provider adapter in `src/lib/providers/openai-compatible.ts` enforces `http(s)` only, rejects `file://`/`gopher://`/etc., and disables automatic redirect following (`redirect: 'manual'`).
+   - DNS-rebind is a known structural limitation: a malicious DNS server can return a public IP at validation time and a private IP at fetch time.
+   - Mitigation requires an egress proxy or allowlist of provider IPs; the current code is defense in depth, not a sandbox.
 5. **Argon2id cost parameters.** OWASP-min-A (m=19456) is fine for single-user local. For multi-tenant Supabase, raise to OWASP-min-B.
 
 ## References

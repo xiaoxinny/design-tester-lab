@@ -1,3 +1,11 @@
+---
+title: docs/
+status: active
+updated: 2026-12-21
+topic: design-tester-lab
+tags: [index, reference]
+---
+
 # docs/
 
 User-facing documentation for design-tester-lab.

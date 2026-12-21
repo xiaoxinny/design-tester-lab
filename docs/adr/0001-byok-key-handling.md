@@ -1,3 +1,11 @@
+---
+title: "ADR 0001: BYOK key handling"
+status: active
+updated: 2026-12-21
+topic: design-tester-lab
+tags: [adr, security]
+---
+
 # ADR 0001: BYOK key handling
 
 **Status:** Accepted
@@ -17,7 +25,8 @@ The question: where do user-supplied keys live, in what form, and under what thr
 
 **Encrypted at rest, decrypted in-memory only during use. Optional per-session prompt for high-value accounts.**
 
-- **Default (in-memory):** The user's API key is decrypted from the `model_credentials.encrypted_key` field at the moment a generation is initiated, held in process memory for the duration of that one call, and discarded when the response stream closes. Never written to logs, never serialized, never returned to the client after initial save.
+- **Default (in-memory):** The user's API key is decrypted from the `model_credentials.encrypted_key` field at the moment a generation is initiated.
+  - It is held in process memory for that one call and discarded when the response stream closes. Never written to logs, never serialized, never returned to the client after initial save.
 - **Optional (per-session prompt):** A "high-value account" flag that prompts for the key per-session rather than storing it. Eliminates the at-rest encryption problem at the cost of UX.
 
 ### Encryption (at-rest fallback)
